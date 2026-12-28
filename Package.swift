@@ -28,6 +28,21 @@ let package = Package(
             exclude: [
                 // Used only by CocoaPods (umbrella header); SPM targets can't mix Swift and C headers.
                 "UseDesk/Classes/UseDesk_SDK_Swift-UseDesk-Bridging-Header.h",
+                // The target path is the repo root, so everything that is not part of the SDK
+                // must be excluded, otherwise SPM picks up e.g. Example's .lproj as resources.
+                "Example",
+                "UseDesk/Tests",
+                "patches",
+                "UseDesk.xcodeproj",
+                "_Pods.xcodeproj",
+                "Info.plist",
+                "LICENSE",
+                "Podfile",
+                "README.md",
+                "README_RU.md",
+                "UseDesk_SDK_Swift-UseDesk-Bridging-Header.h",
+                "UseDesk_SDK_Swift.podspec",
+                "project.yml",
             ],
             sources: ["Core", "UseDesk/Classes"],
             resources: [
