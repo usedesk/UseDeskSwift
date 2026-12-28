@@ -3,6 +3,7 @@
 //  UseDesk_SDK_Swift
 
 import Foundation
+import UIKit
 
 public class UDCallbackSettings: NSObject {
     @objc public var typeString = "NEVER"

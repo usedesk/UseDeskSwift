@@ -2,6 +2,7 @@
 //  UDConfiguration.swift
 //  UseDesk_SDK_Swift
 
+import UIKit
 import Alamofire
 import Foundation
 
@@ -32,6 +33,8 @@ public typealias UDArticleSearchBlock = (Bool, UDSearchArticle?) -> Void
 public typealias UDConnectBlock = (Bool) -> Void
 public typealias UDMessageBlock = (UDMessage?) -> Void
 public typealias UDNewMessagesBlock = ([UDMessage]) -> Void
+public typealias UDEditedMessageBlock = (Int, UDMessage?) -> Void
+public typealias UDDeletedMessageBlock = (Int) -> Void
 public typealias UDErrorBlock = (UDError, String?) -> Void
 public typealias UDFeedbackMessageBlock = (UDMessage?) -> Void
 public typealias UDFeedbackAnswerMessageBlock = (Bool) -> Void

@@ -3,6 +3,7 @@
 //  UseDesk_SDK_Swift
 
 import Foundation
+import UIKit
 import QuickLook
 import Photos
 

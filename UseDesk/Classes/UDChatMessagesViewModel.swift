@@ -3,6 +3,7 @@
 //  UseDesk_SDK_Swift
 
 import Foundation
+import UIKit
 import Combine
 
 struct UDChatItem: Identifiable {
@@ -11,6 +12,9 @@ struct UDChatItem: Identifiable {
     let isNeedShowSender: Bool
     let topSpacing: CGFloat
     let textLayout: UDTextLayout?
+    /// Snapshot of the mutable message state. `message` is a reference, so without this value
+    /// SwiftUI sees an unchanged row after a file finished downloading and does not redraw it.
+    let contentState: String
 
     init(message: UDMessage, isNeedShowSender: Bool, topSpacing: CGFloat, textLayout: UDTextLayout? = nil) {
         self.message = message
@@ -18,6 +22,7 @@ struct UDChatItem: Identifiable {
         self.topSpacing = topSpacing
         self.textLayout = textLayout
         self.id = UDChatItem.baseId(for: message)
+        self.contentState = "\(message.status)|\(message.statusSend)|\(message.file.path)|\(message.file.defaultPath)|\(message.file.previewPath)"
     }
 
     static func baseId(for message: UDMessage) -> String {

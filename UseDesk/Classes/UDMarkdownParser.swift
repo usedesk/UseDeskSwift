@@ -2,6 +2,7 @@
 //  UDMarkdownParser.swift
 //  UseDesk_SDK_Swift
 
+import UIKit
 import MarkdownKit
 
 class UDMarkdownParser {

@@ -3,6 +3,7 @@
 //  UseDesk_SDK_Swift
 
 import Foundation
+import UIKit
 
 enum StatusForm: Int {
     case inputable = 1

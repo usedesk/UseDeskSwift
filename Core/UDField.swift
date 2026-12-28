@@ -3,6 +3,7 @@
 //  UseDesk_SDK_Swift
 
 import Foundation
+import UIKit
 
 public enum UDFormMessageAdditionalFieldType: Int {
     case text = 1

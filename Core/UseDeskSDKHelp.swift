@@ -2,6 +2,7 @@
 //  UseDeskSDKHelp.swift
 
 import Foundation
+import UIKit
 import SocketIO
 
 class UseDeskSDKHelp {
@@ -10,7 +11,7 @@ class UseDeskSDKHelp {
         let payload: [String : Any] = [
             "sdk" : "iOS",
             "type" : "sdk",
-            "version" : "4.0.0",
+            "version" : "4.1.0",
             "message_limit" : countMessagesOnInit,
             "userData" : getUserParameters()
         ] 

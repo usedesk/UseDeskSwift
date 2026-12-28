@@ -3,6 +3,7 @@
 //  UseDesk_SDK_Swift
 
 import Foundation
+import UIKit
 import Alamofire
 
 @objc public enum UDError: Int {

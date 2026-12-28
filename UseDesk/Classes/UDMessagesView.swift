@@ -91,7 +91,9 @@ class UDMessagesView: UIViewController, UITextViewDelegate, UIImagePickerControl
     public var configurationStyle: ConfigurationStyle = ConfigurationStyle()
     public var safeAreaInsetsBottom: CGFloat = 0.0
     public let chatViewModel = UDChatMessagesViewModel()
-    public var startDownloadFileIds: [Int] = []
+    /// Messages whose file download has started. Keyed by object (file.id can be 0 or shared);
+    /// weak, so a released message never blocks the download of a new one at the same address.
+    let startDownloadMessages = NSHashTable<UDMessage>(options: [.weakMemory, .objectPointerPersonality])
     public var startDownloadFormsIds: [Int] = []
     public var startDownloadAvatarsIds: [Int] = []
     public var allMessages: [UDMessage] = []
@@ -134,6 +136,9 @@ class UDMessagesView: UIViewController, UITextViewDelegate, UIImagePickerControl
     private var isShowAlertLimitSizeFile = false
     private var alertsLimitSizeFile: [Int : UDMessage] = [:]
     private var selectedFile: UDFile!
+    /// File preview currently shown and the id of the message whose file it shows.
+    weak var filePreviewController: QLPreviewController?
+    var previewMessageId: Int = 0
     private var optionsForFormPicker: [FieldOption] = []
     private var selectedFormObjects: (UDMessage, Int, FieldOption?)? = nil
     private var isNeedLoadMoreHistoryMessages = true
@@ -460,6 +465,10 @@ class UDMessagesView: UIViewController, UITextViewDelegate, UIImagePickerControl
             while row < messagesWithSection[section].count {
                 let indexPath = IndexPath(row: row, section: section)
                 let message = messagesWithSection[section][row]
+                // The same object is always the right bubble, even when file.id is 0.
+                if message === messageFind {
+                    return indexPath
+                }
                 if message.id == messageFind.id || ((message.loadingMessageId == messageFind.loadingMessageId) && (!message.loadingMessageId.isEmpty)) {
                     let isFileCurrent = (message.type == UD_TYPE_PICTURE || message.type == UD_TYPE_VIDEO || message.type == UD_TYPE_File)
                     if isFileFind {
@@ -636,8 +645,8 @@ class UDMessagesView: UIViewController, UITextViewDelegate, UIImagePickerControl
                                     wSelf.syncViewModel()
                                 }
                             }
-                        } else if let index = wSelf.startDownloadFileIds.firstIndex(of: message.id) {
-                            wSelf.startDownloadFileIds.remove(at: index)
+                        } else {
+                            wSelf.startDownloadMessages.remove(message)
                         }
                     })).resume()
                 }
@@ -658,9 +667,7 @@ class UDMessagesView: UIViewController, UITextViewDelegate, UIImagePickerControl
                     }
                 } errorBlock: { [weak self] _ in
                     guard let wSelf = self else {return}
-                    if let index = wSelf.startDownloadFileIds.firstIndex(of: message.id) {
-                        wSelf.startDownloadFileIds.remove(at: index)
-                    }
+                    wSelf.startDownloadMessages.remove(message)
                 }
             }
         } else if message.type == UD_TYPE_File {
@@ -715,8 +722,8 @@ class UDMessagesView: UIViewController, UITextViewDelegate, UIImagePickerControl
                                         wSelf.syncViewModel()
                                     }
                                 }
-                            } else if let index = wSelf.startDownloadFileIds.firstIndex(of: message.id) {
-                                wSelf.startDownloadFileIds.remove(at: index)
+                            } else {
+                                wSelf.startDownloadMessages.remove(message)
                             }
                         })).resume()
                     }
@@ -896,15 +903,18 @@ class UDMessagesView: UIViewController, UITextViewDelegate, UIImagePickerControl
             }
         }
         chatViewModel.onTapFile = { [weak self] message in
-            guard let wSelf = self, let indexPath = wSelf.indexPathForMessage(at: message.id) else { return }
+            // By object: the text and the file of one message share the same id.
+            guard let wSelf = self, let indexPath = wSelf.indexPathForMessage(at: message) else { return }
             wSelf.actionTapBubble(indexPath)
         }
         chatViewModel.onTapImage = { [weak self] message in
-            guard let wSelf = self, let indexPath = wSelf.indexPathForMessage(at: message.id) else { return }
+            // By object: the text and the file of one message share the same id.
+            guard let wSelf = self, let indexPath = wSelf.indexPathForMessage(at: message) else { return }
             wSelf.actionTapBubble(indexPath)
         }
         chatViewModel.onTapVideo = { [weak self] message in
-            guard let wSelf = self, let indexPath = wSelf.indexPathForMessage(at: message.id) else { return }
+            // By object: the text and the file of one message share the same id.
+            guard let wSelf = self, let indexPath = wSelf.indexPathForMessage(at: message) else { return }
             wSelf.actionTapBubble(indexPath)
         }
         chatViewModel.onTapButton = { message, button in
@@ -1198,14 +1208,14 @@ class UDMessagesView: UIViewController, UITextViewDelegate, UIImagePickerControl
             let messageForDownload = getMessage(indexPathMessage)
             if let message = messageForDownload, message.type == UD_TYPE_PICTURE || message.type == UD_TYPE_VIDEO || message.type == UD_TYPE_File {
                 if rangeDownloadsAnySizeFiles.contains(index) {
-                    if !startDownloadFileIds.contains(message.file.id) {
-                        startDownloadFileIds.append(message.file.id)
+                    if !startDownloadMessages.contains(message) {
+                        startDownloadMessages.add(message)
                         downloadFile(message: message)
                     }
                 }
                 if rangeDownloadsSmallSizeFiles.contains(index) {
-                    if message.file.sizeValue < 524288 && !startDownloadFileIds.contains(message.file.id) {
-                        startDownloadFileIds.append(message.file.id)
+                    if message.file.sizeValue < 524288 && !startDownloadMessages.contains(message) {
+                        startDownloadMessages.add(message)
                         downloadFile(message: message)
                     }
                 }
@@ -1380,6 +1390,8 @@ class UDMessagesView: UIViewController, UITextViewDelegate, UIImagePickerControl
                 filePreviewController.currentPreviewItemIndex = 0
                 filePreviewController.modalPresentationStyle = .fullScreen
                 filePreviewController.isModalInPresentation = true
+                self.filePreviewController = filePreviewController
+                self.previewMessageId = message.id
                 self.present(filePreviewController, animated: true)
             }
         }
@@ -2392,7 +2404,41 @@ extension UDMessagesView: QLPreviewControllerDataSource, QLPreviewControllerDele
     }
 
     func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        filePreviewController = nil
+        previewMessageId = 0
         setNeedsStatusBarAppearanceUpdate()
+        // Apply changes that came while the chat list was off screen.
+        syncViewModel()
+    }
+
+    /// Closes the file preview if it shows a file of the message with `messageId`.
+    /// `completion` is called after the preview is closed, or right away if nothing had to be closed.
+    func closeFilePreview(ifShowingMessageId messageId: Int, completion: @escaping () -> Void) {
+        let isShowingMessage = previewMessageId == messageId
+            || messagesWithSection.joined().contains { $0.id == messageId && $0.file === selectedFile }
+        guard isShowingMessage, let preview = filePreviewController ?? presentedFilePreview() else {
+            completion()
+            return
+        }
+        filePreviewController = nil
+        previewMessageId = 0
+        preview.dismiss(animated: true) { [weak self] in
+            self?.setNeedsStatusBarAppearanceUpdate()
+            completion()
+        }
+    }
+
+
+    /// Finds a file preview presented over the chat (it may be presented from the navigation controller).
+    private func presentedFilePreview() -> QLPreviewController? {
+        var presented = (navigationController ?? self).presentedViewController
+        while let controller = presented {
+            if let preview = controller as? QLPreviewController {
+                return preview
+            }
+            presented = controller.presentedViewController
+        }
+        return nil
     }
 }
 

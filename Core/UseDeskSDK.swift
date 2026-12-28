@@ -2,6 +2,7 @@
 //  UseDeskSDK.swift
 
 import Foundation
+import UIKit
 import SocketIO
 import UserNotifications
 import Reachability
@@ -18,6 +19,15 @@ public class UseDeskSDK: NSObject {
     @objc public var newMessageWithGUIBlock: UDMessageBlock?
     /// Called for every new incoming message. Use only in the without-GUI mode.
     var internalNewMessageBlock: UDMessageBlock?
+    /// Called when the operator edits an incoming message.
+    /// Receives the message id and the re-parsed message (text, buttons, forms), or `nil` if the text became empty.
+    /// Outgoing (client) messages are never edited.
+    @objc public var editedMessageBlock: UDEditedMessageBlock?
+    /// Called when the operator deletes an incoming message. Receives the message id.
+    /// All parts of the message with this id (text, pictures, file) should be removed.
+    @objc public var deletedMessageBlock: UDDeletedMessageBlock?
+    var internalEditedMessageBlock: UDEditedMessageBlock?
+    var internalDeletedMessageBlock: UDDeletedMessageBlock?
     /// Called whenever the socket connection state changes.
     @objc public var connectBlock: UDConnectBlock?
     /// Called when the server requests a message rating (feedback) from the user.
@@ -347,6 +357,14 @@ public class UseDeskSDK: NSObject {
             self?.feedbackMessageBlock?(message)
         }, feedbackAnswerMessageBlock: { [weak self] bool in
             self?.feedbackAnswerMessageBlock?(bool)
+        }, editedMessageBlock: { [weak self] id, message in
+            self?.historyMess.udApplyEdit(messageId: id, editedMessage: message)
+            self?.internalEditedMessageBlock?(id, message)
+            self?.editedMessageBlock?(id, message)
+        }, deletedMessageBlock: { [weak self] id in
+            self?.historyMess.udRemoveIncoming(messageId: id)
+            self?.internalDeletedMessageBlock?(id)
+            self?.deletedMessageBlock?(id)
         })
     }
     
@@ -400,7 +418,7 @@ public class UseDeskSDK: NSObject {
         self.uiManager = uiManager
     }
     
-    private func deleteDownloadedFiles(for messages: [UDMessage]) {
+    func deleteDownloadedFiles(for messages: [UDMessage]) {
         for message in messages {
             for path in [message.file.path, message.file.defaultPath, message.file.previewPath] where !path.isEmpty {
                 try? FileManager.default.removeItem(atPath: path)

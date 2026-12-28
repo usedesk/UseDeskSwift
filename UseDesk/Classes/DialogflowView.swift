@@ -88,6 +88,22 @@ class DialogflowView: UDMessagesView {
                 wSelf.addMessage(message)
             }
         }
+
+        usedesk?.internalEditedMessageBlock = { id, editedMessage in
+            DispatchQueue.main.async { [weak self] in
+                self?.applyEditedMessage(id: id, editedMessage: editedMessage)
+            }
+        }
+
+        usedesk?.internalDeletedMessageBlock = { id in
+            DispatchQueue.main.async { [weak self] in
+                // If the file of this message is open in the preview, close it first:
+                // the chat list is updated only after it is back on screen.
+                self?.closeFilePreview(ifShowingMessageId: id) { [weak self] in
+                    self?.removeDeletedMessage(id: id)
+                }
+            }
+        }
         loadHistory()
     }
     
@@ -249,6 +265,36 @@ class DialogflowView: UDMessagesView {
             }
             indexSection += 1
         }
+    }
+    
+    func applyEditedMessage(id: Int, editedMessage: UDMessage?) {
+        let isChangedAll = allMessages.udApplyEdit(messageId: id, editedMessage: editedMessage)
+        var isChangedSections = false
+        for indexSection in messagesWithSection.indices {
+            if messagesWithSection[indexSection].udApplyEdit(messageId: id, editedMessage: editedMessage) {
+                isChangedSections = true
+            }
+        }
+        guard isChangedAll || isChangedSections else { return }
+        if editedMessage == nil {
+            messagesWithSection.removeAll { $0.isEmpty }
+        }
+        syncViewModel()
+    }
+
+    func removeDeletedMessage(id: Int) {
+        var removed = allMessages.udRemoveIncoming(messageId: id)
+        for indexSection in messagesWithSection.indices {
+            removed += messagesWithSection[indexSection].udRemoveIncoming(messageId: id)
+        }
+        guard removed.count > 0 else { return }
+        messagesWithSection.removeAll { $0.isEmpty }
+        if newMessagesIds.contains(id) {
+            newMessagesIds.removeAll { $0 == id }
+            updateCountNewMessagesView()
+        }
+        usedesk?.deleteDownloadedFiles(for: removed)
+        syncViewModel()
     }
     
     // MARK: - Message Button methods
@@ -453,7 +499,7 @@ class DialogflowView: UDMessagesView {
     // MARK: - TableNode
     func showNoInternet() {
         isNoInternet = true
-        startDownloadFileIds.removeAll()
+        startDownloadMessages.removeAllObjects()
         guard isShowNoInternet else {return}
         noInternetVC = UDNoInternetVC()
         noInternetVC.usedesk = usedesk

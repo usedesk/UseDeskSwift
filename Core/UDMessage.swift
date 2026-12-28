@@ -2,6 +2,7 @@
 //  UDMessage.swift
 
 import Foundation
+import UIKit
 import Photos
 
 public class UDMessage: NSObject, Codable {
@@ -301,5 +302,28 @@ public class UDMessage: NSObject, Codable {
         case forms
         case csi
         case feedbackRatingId
+    }
+}
+
+extension Array where Element == UDMessage {
+    @discardableResult
+    mutating func udApplyEdit(messageId: Int, editedMessage: UDMessage?) -> Bool {
+        guard let index = firstIndex(where: { $0.id == messageId && $0.incoming && $0.type == UD_TYPE_TEXT }) else { return false }
+        guard let edited = editedMessage else {
+            remove(at: index)
+            return true
+        }
+        let message = self[index]
+        message.text = edited.text
+        message.buttons = edited.buttons
+        message.forms = edited.forms
+        return true
+    }
+
+    @discardableResult
+    mutating func udRemoveIncoming(messageId: Int) -> [UDMessage] {
+        let removed = filter { $0.id == messageId && $0.incoming }
+        removeAll { $0.id == messageId && $0.incoming }
+        return removed
     }
 }

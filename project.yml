@@ -11,6 +11,10 @@ targets:
         excludes:
         - ".gitkeep"
         - ".gitignore"
+      - path: UseDesk/Resources
+        excludes:
+        - ".gitkeep"
+        - ".gitignore"
       - path: UseDesk/Assets
         excludes:
         - ".gitkeep"

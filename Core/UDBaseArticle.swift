@@ -2,6 +2,7 @@
 //  UDBaseArticle.swift
 
 import Foundation
+import UIKit
 
 @objc public enum TypeArticle: Int {
     case all = 0

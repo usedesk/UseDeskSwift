@@ -3,8 +3,13 @@
 //  UseDesk_SDK_Swift
 
 import Foundation
+import UIKit
 import MarkdownKit
 import SwiftSoup
+
+private let kSocketEventInited = "@@chat/current/INITED"
+private let kSocketEventCallbackAnswer = "@@chat/current/CALLBACK_ANSWER"
+private let kSocketEventChangeMessage = "@@chat/current/CHANGE_MESSAGE"
 
 class UDSocketResponse {
     
@@ -138,7 +143,7 @@ class UDSocketResponse {
         if type == nil {
             return false
         }
-        if (type == "@@chat/current/INITED") {
+        if (type == kSocketEventInited) {
             return true
         }
         return false
@@ -151,7 +156,7 @@ class UDSocketResponse {
         if type == nil {
             return
         }
-        if !(type == "@@chat/current/CALLBACK_ANSWER") {
+        if !(type == kSocketEventCallbackAnswer) {
             return
         }
         
@@ -164,12 +169,12 @@ class UDSocketResponse {
     public class func actionAddMessage(_ data: [Any]?, newMessageBlock: UDMessageBlock?, feedbackMessageBlock: UDFeedbackMessageBlock?, sendAdditionalFieldsBlock: () -> Void, isSendedAdditionalField: Bool,  model: UseDeskModel) {
         let dicServer = data?[0] as? [AnyHashable : Any]
         let type = dicServer?["type"] as? String
-        if type == nil {
+        if type == nil || type == kSocketEventChangeMessage {
             return
         }
-        
+
         let message = dicServer?["message"] as? [AnyHashable : Any]
-        
+
         if message != nil {
             if (message?["chat"] is NSNull) {
                 return
@@ -220,6 +225,27 @@ class UDSocketResponse {
         }
     }
     
+    @discardableResult
+    public class func actionChangeMessage(_ data: [Any]?, model: UseDeskModel, editedMessageBlock: (Int, UDMessage?) -> Void, deletedMessageBlock: (Int) -> Void) -> Bool {
+        guard let dicServer = data?[0] as? [AnyHashable : Any],
+              dicServer["type"] as? String == kSocketEventChangeMessage else { return false }
+        guard let message = dicServer["message"] as? [AnyHashable : Any],
+              let id = message["id"] as? Int, id != 0 else { return true }
+
+        switch message["status"] as? String {
+        case "edited":
+            guard let text = message["text"] as? String else { return true }
+            let dic: [AnyHashable : Any] = ["id": id, "text": text, "type": "operator_to_client"]
+            let (_, textWithoutLinkImage) = parseText(text)
+            editedMessageBlock(id, parseMessageDic(dic, textWithoutLinkImage: textWithoutLinkImage, model: model))
+        case "deleted":
+            deletedMessageBlock(id)
+        default:
+            break
+        }
+        return true
+    }
+    
     public class func getHistoryMessages(data: [AnyHashable : Any], model: UseDeskModel) -> [UDMessage] {
         guard let messages = data["messages"] as? [Any] else {return []}
         return parseMessages(messages, model: model)
@@ -227,7 +253,8 @@ class UDSocketResponse {
     
     public class func parseMessages(_ messagesJson: [Any], model: UseDeskModel) -> [UDMessage] {
         var messages: [UDMessage] = []
-        for mess in messagesJson {
+        let fileMessageIds = messageIdsForSeparateFiles(messagesJson)
+        for (indexMess, mess) in messagesJson.enumerated() {
             var parsedMessage: UDMessage? = nil
             var messageFile: UDMessage? = nil
             var messagesImageLink: [UDMessage] = []
@@ -245,6 +272,9 @@ class UDSocketResponse {
                 }
                 if (message["file"] as? [AnyHashable : Any] ) != nil {
                     messageFile = UDSocketResponse.parseFileMessageDic(message)
+                    if let messageId = fileMessageIds[indexMess] {
+                        messageFile?.id = messageId
+                    }
                 }
                 parsedMessage = UDSocketResponse.parseMessageDic(message, textWithoutLinkImage: textWithoutLinkImage, model: model)
             }
@@ -263,6 +293,36 @@ class UDSocketResponse {
     }
     
     // MARK: - Private Methods
+    private class func messageIdsForSeparateFiles(_ messagesJson: [Any]) -> [Int : Int] {
+        let items = messagesJson.map { $0 as? [AnyHashable : Any] }
+        func isSeparateFile(_ item: [AnyHashable : Any]?) -> Bool {
+            guard let file = item?["file"] as? [AnyHashable : Any], let id = item?["id"] as? Int else { return false }
+            return id == file["fileId"] as? Int
+        }
+        var result: [Int : Int] = [:]
+        for index in items.indices where isSeparateFile(items[index]) {
+            var indexNext = index + 1
+            while indexNext < items.count && isSeparateFile(items[indexNext]) {
+                indexNext += 1
+            }
+            guard indexNext < items.count,
+                  let file = items[index], let next = items[indexNext],
+                  let messageId = next["id"] as? Int, messageId != 0,
+                  next["type"] as? String == file["type"] as? String,
+                  isCloseDates(file["createdAt"] as? String, next["createdAt"] as? String) else { continue }
+            result[index] = messageId
+        }
+        return result
+    }
+    
+    private class func isCloseDates(_ first: String?, _ second: String?) -> Bool {
+        guard let first = first, let second = second else { return false }
+        if first == second { return true }
+        let formatter = ISO8601DateFormatter()
+        guard let firstDate = formatter.date(from: first), let secondDate = formatter.date(from: second) else { return false }
+        return abs(firstDate.timeIntervalSince(secondDate)) <= 10
+    }
+    
     private class func parseFileMessageDic(_ mess: [AnyHashable : Any]?, withImageUrl imageUrl: String? = nil, numberImageUrl: Int? = nil) -> UDMessage? {
         let fileMessage = UDMessage(text: "", incoming: false)
         fileMessage.statusSend = UD_STATUS_SEND_SUCCEED

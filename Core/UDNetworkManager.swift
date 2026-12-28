@@ -2,6 +2,7 @@
 //  UDNetworkManager.swift
 //  UseDesk_SDK_Swift
 
+import UIKit
 import SocketIO
 import Alamofire
 
@@ -576,10 +577,18 @@ public class UDNetworkManager {
         })
     }
     
-    public func socketDispatch(socket: SocketIOClient?, startBlock: @escaping UDStartBlock, historyMessagesBlock: @escaping ([UDMessage]) -> Void, callbackSettingsBlock: @escaping (UDCallbackSettings) -> Void, newMessageBlock: UDMessageBlock?, feedbackMessageBlock: UDFeedbackMessageBlock?, feedbackAnswerMessageBlock: UDFeedbackAnswerMessageBlock?) {
+    public func socketDispatch(socket: SocketIOClient?, startBlock: @escaping UDStartBlock, historyMessagesBlock: @escaping ([UDMessage]) -> Void, callbackSettingsBlock: @escaping (UDCallbackSettings) -> Void, newMessageBlock: UDMessageBlock?, feedbackMessageBlock: UDFeedbackMessageBlock?, feedbackAnswerMessageBlock: UDFeedbackAnswerMessageBlock?, editedMessageBlock: ((Int, UDMessage?) -> Void)? = nil, deletedMessageBlock: ((Int) -> Void)? = nil) {
         socket?.on("dispatch", callback: { [weak self] data, ack in
             guard let wSelf = self else {return}
             if data.count == 0 {
+                return
+            }
+            let isChangeMessage = UDSocketResponse.actionChangeMessage(data, model: wSelf.model, editedMessageBlock: { id, message in
+                editedMessageBlock?(id, message)
+            }, deletedMessageBlock: { id in
+                deletedMessageBlock?(id)
+            })
+            if isChangeMessage {
                 return
             }
             UDSocketResponse.actionItited(data, model: wSelf.model, historyMessagesBlock: historyMessagesBlock, serverTokenBlock: { [weak self] token in

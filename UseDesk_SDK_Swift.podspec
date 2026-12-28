@@ -16,7 +16,7 @@ Pod::Spec.new do |s|
   s.ios.source_files = ['UseDesk/Classes/*.{m,h,swift,}', 'Core/*.{m,h,swift}']
 
   s.resource_bundles = {
-    'UseDesk' => ['UseDesk/Assets/*.{png,xcassets,imageset,jpeg,jpg}', 'UseDesk/Classes/*.{xib}', 'UseDesk/Pod/*.xcprivacy']
+    'UseDesk' => ['UseDesk/Assets/*.{png,xcassets,imageset,jpeg,jpg}', 'UseDesk/Resources/*.xib', 'PrivacyInfo.xcprivacy']
   }
 
 	s.frameworks = 'UIKit', 'MapKit' ,'AVFoundation'
